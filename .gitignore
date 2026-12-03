@@ -29,3 +29,11 @@ out/
 client_secret*.json
 oauth-client*.json
 token.json
+
+# Web app build output and dependencies
+node_modules/
+web/dist/
+# Generated site data (never commit: it is derived from the archive)
+data/
+site-build/
+site-data*.zip

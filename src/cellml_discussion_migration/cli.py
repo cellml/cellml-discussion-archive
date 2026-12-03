@@ -261,6 +261,28 @@ def cmd_send(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_site(args: argparse.Namespace) -> int:
+    from . import site
+
+    ensure_outside_repo(args.out, "site data", args.force)
+    if args.zip:
+        ensure_outside_repo(args.zip, "site data zip", args.force)
+    archive = _load(args)
+    index = site.export_site(archive, args.out, address_style=args.address_style, title=args.title)
+    threads = len({m["thread"] for m in index["messages"]})
+    print(f"Wrote data for {index['count']} messages in {threads} threads to {args.out / 'data'}")
+    if args.zip:
+        site.zip_data(args.out, args.zip)
+        print(f"Wrote {args.zip} ({args.zip.stat().st_size / 1e6:.1f} MB) for upload as a release asset")
+    web_dist = PROJECT_ROOT / "web" / "dist"
+    if args.with_app:
+        if not (web_dist / "index.html").exists():
+            sys.exit(f"The web app is not built: run 'npm install' and 'npm run build' in {web_dist.parent}")
+        site.copy_web_app(web_dist, args.out)
+        print(f"Copied the web app; preview with: uv run python -m http.server -d {args.out}")
+    return 0
+
+
 def cmd_api_probe(args: argparse.Namespace) -> int:
     from . import api
 
@@ -346,6 +368,27 @@ def build_parser() -> argparse.ArgumentParser:
     send.add_argument("--yes", "-y", action="store_true", help="do not ask for confirmation")
     send.add_argument("--force", action="store_true", help="allow --state inside the repository")
     send.set_defaults(func=cmd_send)
+
+    site_parser = sub.add_parser(
+        "site",
+        help="export the archive as data for the static web archive",
+        description="Write the data files read by the web app in web/ (and optionally a zip "
+        "of them for the GitHub Pages workflow, and/or a copy of the built app for local viewing).",
+    )
+    _add_archive_args(site_parser)
+    site_parser.add_argument("--out", type=Path, required=True,
+                             help="output directory, outside the repo (data is written to OUT/data)")
+    site_parser.add_argument("--zip", type=Path,
+                             help="also write the data as a zip, e.g. ../site-data.zip, to upload "
+                             "to the 'site-data' GitHub release")
+    site_parser.add_argument("--with-app", action="store_true",
+                             help="also copy the built web app (web/dist) into OUT for local viewing")
+    site_parser.add_argument("--address-style", choices=ADDRESS_STYLES, default="obfuscated",
+                             help="how author addresses appear; addresses in message bodies are "
+                             "obfuscated unless this is 'full' (default: %(default)s)")
+    site_parser.add_argument("--title", default="cellml-discussion archive", help="site title")
+    site_parser.add_argument("--force", action="store_true", help="allow output inside the repository")
+    site_parser.set_defaults(func=cmd_site)
 
     probe = sub.add_parser(
         "api-probe",
