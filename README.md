@@ -1,16 +1,179 @@
 # cellml-discussion-migration
 
-A command line tool that migrates the archive of the **cellml-discussion**
-mailing list into a Google Group, so that the list's history can be read and
-searched alongside new discussions.
+Tools for keeping the archive of the **cellml-discussion** mailing list
+readable now that the list itself is retired. They offer two ways to do that:
 
-The tool reads the archive, puts the messages in chronological order, turns
-each one into an email that records who originally wrote it and when, and
-posts them to the group one by one. It keeps a record of what has been sent,
-so a migration can be stopped and resumed (for example when Gmail's daily
-sending limit is reached) without posting anything twice.
+1. **A static web archive** ([below](#web-archive)). A Vue app lets you browse
+   the archive by month and by thread, link to individual messages, and search
+   them. GitHub Actions publish it to GitHub Pages. Each message keeps its
+   original author and date.
+2. **Migration to a Google Group** ([further down](#migrating-to-a-google-group)).
+   The tool posts each archived message to a group by email, in date order. It
+   keeps a record of what has been sent, so that a migration can be stopped
+   and resumed without posting anything twice.
 
-## How the migration works, and its limitations
+Both use the same command line tool, `cellml-discussion-migrate`. It reads
+the archive and normalises its messages.
+
+## The archive
+
+The archive is a directory of month folders, each holding one message per
+file:
+
+```
+cellml-discussion_archives/
+├── cellml-discussion_2004-02/
+│   └── 1
+├── cellml-discussion_2007-03/
+│   ├── 1
+│   ├── 2
+│   └── ...
+└── ...
+```
+
+There are two formats, and the tool reads both automatically:
+
+- **Pipermail** (mostly 2004–2013): Mailman 2 text exports. They start with an
+  mbox `From ` line, have only a few headers, and show addresses as
+  `user at example.org`.
+- **Raw** (mostly 2013 onward): complete messages as they were delivered.
+
+Each message is identified by its path within the archive, for example
+`cellml-discussion_2007-03/5`. This is called the message's *key*.
+
+> **The archive, and anything generated from it (site data, exported
+> messages, the send ledger), must never be committed to this repository.**
+> Keep them next to it, not inside it. The tool refuses to write any of them
+> inside the repository, and `.gitignore` excludes the usual locations as a
+> safety net.
+
+The recommended layout:
+
+```
+cellml-discussion/
+├── cellml-discussion_archives/        # the list archive (input)
+├── cellml-discussion-migration/       # this repository
+├── site-build/                        # web archive data (+ app with --with-app)
+├── site-data.zip                      # the same data, zipped for GitHub Pages
+├── migration-export/                  # .eml files for review (optional)
+└── migration-state/
+    └── sent-ledger.jsonl              # record of what has been posted
+```
+
+## Installation
+
+```powershell
+cd cellml-discussion-migration
+uv sync
+uv run cellml-discussion-migrate --help
+```
+
+`uv run` runs the tool in the project's environment. Every command below
+starts with `uv run`.
+
+## Web archive
+
+The `site` command exports the archive as data files (an index of messages
+and threads, one file per message, attachments, and a full-text search
+index). The app in [`web/`](web/) displays them:
+
+- **Home:** a year-by-month calendar of message counts.
+- **Month pages:** the month's threads, or its messages in date order.
+- **Thread pages:** the full reply tree. Long threads open collapsed.
+- **Permalinks:** `#/message/<id>` links to one message, which opens within
+  its thread.
+- **Search:** searches subjects and authors, and optionally the full text of
+  every message.
+
+What the site publishes:
+
+- **Addresses:** obfuscated (`user at example.org`, as in the original public
+  Pipermail archive), in headers and message bodies alike. Change this with
+  `--address-style`.
+- **Headers:** delivery and authentication headers are not exported.
+- **Footers:** the list's footer is removed from message bodies.
+- **Bodies:** shown as plain text. HTML-only messages are converted to text.
+- **Attachments:** files from the raw messages are kept. Any type a browser
+  could run (`.html`, `.svg`, `.js`, and so on) is renamed with a `.txt`
+  extension.
+
+### Viewing it locally
+
+You need [Node.js](https://nodejs.org/) 20.19 or later (22 recommended) as
+well as uv.
+
+```powershell
+# 1. Build the web app (once, and again after changes to web/)
+cd web
+npm install
+npm run build
+cd ..
+
+# 2. Export the data, and copy the built app next to it
+uv run cellml-discussion-migrate site --archive ..\cellml-discussion_archives --out ..\site-build --with-app
+
+# 3. Serve it, then open http://localhost:8000/
+uv run python -m http.server -d ..\site-build
+```
+
+The site has to be served over HTTP: opening `index.html` directly from disk
+doesn't work, because browsers block the data requests.
+
+To work on the app with live reloading, export the data (step 2, without
+`--with-app`), then run the Vite dev server against it:
+
+```powershell
+cd web
+$env:SITE_DATA_DIR = "..\..\site-build"   # the directory that contains data/
+npm run dev
+```
+
+### Publishing the web archive
+
+The workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml)
+builds the app and deploys it to GitHub Pages. The archive data is never
+committed to the repository, so the workflow fetches it from a **release
+asset**: a file `site-data.zip` attached to a release tagged `site-data`.
+
+Release assets are not part of the git history, but on a public repository
+anyone can download them. The zip holds exactly what the public site serves
+(the processed data, not the raw archive), so it reveals nothing extra.
+
+One-time setup, after pushing the repository to GitHub:
+
+1. On GitHub, go to **Settings → Pages**, and under **Build and deployment**,
+   set **Source** to **GitHub Actions**.
+2. Create the data zip:
+
+   ```powershell
+   uv run cellml-discussion-migrate site --archive ..\cellml-discussion_archives --out ..\site-build --zip ..\site-data.zip
+   ```
+
+3. Create a release tagged `site-data` and attach `site-data.zip` to it. You
+   can do this on GitHub (**Releases → Draft a new release**: create the tag
+   `site-data`, attach the file, and publish), or with the
+   [GitHub CLI](https://cli.github.com/):
+
+   ```powershell
+   gh release create site-data ..\site-data.zip --title "Archive site data" --notes "Data for the GitHub Pages archive site" --latest=false
+   ```
+
+   Publishing the release triggers the deployment. The site then appears at
+   `https://<owner>.github.io/<repository>/`.
+
+To update the data later, regenerate the zip and replace the asset (for
+example, with `gh release upload site-data ..\site-data.zip --clobber`). Then
+run the workflow by hand from **Actions → Deploy archive site → Run
+workflow**, because replacing an asset doesn't trigger it. Changes to `web/`
+on `main` redeploy the site automatically.
+
+The workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the
+Python tests, and the web app's tests and build, on every push and pull
+request.
+
+## Migrating to a Google Group
+
+### How the migration works, and its limitations
 
 Google's [Groups Migration API](https://developers.google.com/workspace/admin/groups-migration)
 imports messages straight into a group's archive, but it **does not work with
@@ -56,49 +219,7 @@ for any group. As a result:
 - Messages that appear in the archive twice (same `Message-ID`) are posted
   only once.
 
-## The archive
-
-The archive is a directory of month folders, each holding one message per
-file:
-
-```
-cellml-discussion_archives/
-├── cellml-discussion_2004-02/
-│   └── 1
-├── cellml-discussion_2007-03/
-│   ├── 1
-│   ├── 2
-│   └── ...
-└── ...
-```
-
-There are two formats, and the tool reads both automatically:
-
-- **Pipermail** (mostly 2004–2013): Mailman 2 text exports. They start with an
-  mbox `From ` line, have only a few headers, and show addresses as
-  `user at example.org`.
-- **Raw** (mostly 2013 onward): complete messages as they were delivered.
-
-Each message is identified by its path within the archive, for example
-`cellml-discussion_2007-03/5`. This is called the message's *key*.
-
-> **The archive, exported messages and the send ledger must never be
-> committed to this repository.** Keep them next to it, not inside it. The
-> tool refuses to write exports or the ledger inside the repository, and
-> `.gitignore` excludes the usual locations as a safety net.
-
-The recommended layout:
-
-```
-cellml-discussion/
-├── cellml-discussion_archives/        # the list archive (input)
-├── cellml-discussion-migration/       # this repository
-├── migration-export/                  # .eml files for review (optional)
-└── migration-state/
-    └── sent-ledger.jsonl              # record of what has been posted
-```
-
-## Requirements
+### Requirements
 
 - [uv](https://docs.astral.sh/uv/). It installs the right Python version and
   the dependencies for you.
@@ -116,20 +237,9 @@ Recommended group settings during a migration:
 - Turn off any subject prefix the group adds, or use `--strip-subject-prefix`
   so that subjects don't get two tags.
 
-## Installation
+### Usage
 
-```powershell
-cd cellml-discussion-migration
-uv sync
-uv run cellml-discussion-migrate --help
-```
-
-`uv run` runs the tool in the project's environment. Every command below
-starts with `uv run`.
-
-## Usage
-
-### Settings
+#### Settings
 
 Each command takes options, but it is easier to set the values you always use
 as environment variables. In PowerShell:
@@ -154,7 +264,7 @@ In bash, use `export CELLML_ARCHIVE=../cellml-discussion_archives` and so on.
 | `CELLML_SMTP_HOST`     | `--smtp-host` | Defaults to `smtp.gmail.com`                  |
 | `CELLML_SMTP_PORT`     | `--smtp-port` | Defaults to `587` (STARTTLS); `465` uses SSL  |
 
-### 1. Check the archive
+#### 1. Check the archive
 
 ```powershell
 uv run cellml-discussion-migrate scan
@@ -164,7 +274,7 @@ uv run cellml-discussion-migrate scan --list    # every message, in posting orde
 This shows the number of messages, the formats, a count per year, and any
 duplicates that will be skipped.
 
-### 2. Review what will be posted
+#### 2. Review what will be posted
 
 `export` writes the emails that would be sent as `.eml` files. You can open
 them in a mail client or a text editor. Nothing is sent.
@@ -176,7 +286,7 @@ uv run cellml-discussion-migrate export --out ..\migration-export --only cellml-
 `--only` takes message keys or whole month folders. Leave it out to export
 everything.
 
-### 3. Try it on a test group
+#### 3. Try it on a test group
 
 Post a few messages to a test group and check how they look in the Google
 Groups web interface:
@@ -193,7 +303,7 @@ To post the same messages to the test group again after deleting them from it,
 use a new ledger file (`--state`) and a new `--message-id-salt`. Google drops
 messages whose `Message-ID` it has already seen.
 
-### 4. Run the full migration
+#### 4. Run the full migration
 
 ```powershell
 uv run cellml-discussion-migrate send --limit 400
@@ -213,7 +323,7 @@ migration at 400 a day takes about a week.
 Pressing Ctrl+C is safe. A message is recorded in the ledger only after the
 server accepts it.
 
-### Rendering options
+#### Rendering options
 
 These options apply to both `export` and `send`.
 
@@ -231,7 +341,7 @@ Each posted message also has the headers `X-Original-Message-ID`,
 `X-Original-Date` and `X-Archive-Source` (the message's key), so it can be
 traced back to the archive.
 
-## Testing the Groups Migration API
+### Testing the Groups Migration API
 
 For consumer `@googlegroups.com` groups the probe fails with "User does not
 belong to any customer", as described [above](#how-the-migration-works-and-its-limitations).
@@ -245,7 +355,7 @@ works, the API would be a better way to migrate:
 - members are not emailed
 - the API allows far more messages per day than Gmail does
 
-### One-time setup in Google Cloud
+#### One-time setup in Google Cloud
 
 1. Sign in to the [Google Cloud console](https://console.cloud.google.com/)
    with the Google account that owns the group, and create a project.
@@ -258,7 +368,7 @@ works, the API would be a better way to migrate:
    for example `..\migration-state\oauth-client.json`. The file is a
    credential: don't commit it or share it.
 
-### Running the probe
+#### Running the probe
 
 ```powershell
 # Show the probe message without sending it
@@ -288,7 +398,7 @@ The tool explains the result for you:
   expected if it supports only Workspace groups.
 - **API NOT ENABLED**: finish step 2 of the setup, then try again.
 
-## The send ledger
+### The send ledger
 
 The ledger (`--state`) is a JSON Lines file with one line per posted message:
 
@@ -305,16 +415,26 @@ it is what prevents messages from being posted twice.
 ```powershell
 uv sync
 uv run pytest
+
+cd web
+npm install
+npm test
+npm run build
 ```
 
-The code is in `src/cellml_discussion_migration/`:
+The Python code is in `src/cellml_discussion_migration/`:
 
 - `archive.py`: reads and normalises both archive formats
+- `site.py`: exports the data for the web archive
 - `transform.py`: builds the email posted for each archived message
 - `ledger.py`: the resumable send record
 - `sender.py`: the SMTP connection
 - `api.py`: the Groups Migration API client used by `api-probe`
 - `cli.py`: the command line interface
+
+The web app is in `web/`: a Vue 3 single-page app built with Vite.
+`src/data.js` loads the exported data, `src/views/` holds the pages, and
+`tests/` holds Node tests for the app's logic.
 
 The tests use small, made-up messages in `tests/conftest.py`. Do not add real
 messages from the list archive to the tests or anywhere else in the
