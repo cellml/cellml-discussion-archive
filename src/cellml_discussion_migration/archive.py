@@ -109,6 +109,11 @@ def _header(msg: EmailMessage, name: str) -> str:
     return "" if value is None else str(value).strip()
 
 
+def _raw_header(msg: EmailMessage, name: str) -> str:
+    """Return a header's source text, without any structured parsing."""
+    return next((str(v) for k, v in msg.raw_items() if k.lower() == name.lower()), "")
+
+
 def read_message(path: Path, root: Path, default_tz: tzinfo) -> ArchivedMessage:
     raw = path.read_bytes()
     kind = "raw"
@@ -122,12 +127,13 @@ def read_message(path: Path, root: Path, default_tz: tzinfo) -> ArchivedMessage:
         # e.g. "a.cuellar at auckland.ac.nz (Autumn Cuellar)". Use the raw
         # header text: the structured header parser discards the comment
         # that holds the sender's name.
-        raw_from = next((v for k, v in msg.raw_items() if k.lower() == "from"), "")
+        raw_from = _raw_header(msg, "From")
         name, address = email.utils.parseaddr(deobfuscate(" ".join(raw_from.split())))
     else:
         name, address = email.utils.parseaddr(_header(msg, "From"))
 
-    date_text = _header(msg, "Date")
+    # Raw text, as the structured parser normalises (and can mangle) dates.
+    date_text = " ".join(_raw_header(msg, "Date").split())
     relative = path.relative_to(root)
     return ArchivedMessage(
         path=path,
