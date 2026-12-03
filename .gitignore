@@ -26,3 +26,6 @@ out/
 # Credentials
 .env
 *.env
+client_secret*.json
+oauth-client*.json
+token.json

@@ -12,10 +12,16 @@ sending limit is reached) without posting anything twice.
 
 ## How the migration works, and its limitations
 
-Groups on `@googlegroups.com` are consumer Google Groups. They cannot use the
-[Groups Migration API](https://developers.google.com/workspace/admin/groups-migration),
-which only works for Google Workspace groups. The only way to add messages to
-a consumer group is to email them to it. As a result:
+Google's [Groups Migration API](https://developers.google.com/workspace/admin/groups-migration)
+imports messages straight into a group's archive. Its setup instructions
+assume a Google Workspace domain administered through the Admin console. The
+documentation does not say whether consumer groups (`@googlegroups.com`
+groups created at groups.google.com) are supported, although its examples use
+`@googlegroups.com` addresses. Use the [`api-probe` command](#testing-the-groups-migration-api)
+to find out for a particular group.
+
+Until that is confirmed, the tool posts messages to the group by email (SMTP),
+which works for any group. As a result:
 
 - **Every message is posted from one account** (yours). The original author is
   shown in the sender's display name, for example
@@ -221,6 +227,59 @@ Each posted message also has the headers `X-Original-Message-ID`,
 `X-Original-Date` and `X-Archive-Source` (the message's key), so it can be
 traced back to the archive.
 
+## Testing the Groups Migration API
+
+`api-probe` imports one clearly labelled test message into the group using
+the Groups Migration API, then reports Google's response. If the import
+works, the API would be a better way to migrate:
+
+- messages could keep their original authors and dates
+- members are not emailed
+- the API allows far more messages per day than Gmail does
+
+### One-time setup in Google Cloud
+
+1. Sign in to the [Google Cloud console](https://console.cloud.google.com/)
+   with the Google account that owns the group, and create a project.
+2. Under **APIs & Services → Library**, enable the **Groups Migration API**.
+3. Under **APIs & Services → OAuth consent screen** (or **Google Auth
+   Platform**), configure an **External** app in **Testing** mode, and add
+   your account as a **test user**.
+4. Under **Credentials**, create an **OAuth client ID** of type **Desktop
+   app**, and download its JSON file. Save it **outside this repository**,
+   for example `..\migration-state\oauth-client.json`. The file is a
+   credential: don't commit it or share it.
+
+### Running the probe
+
+```powershell
+# Show the probe message without sending it
+uv run cellml-discussion-migrate api-probe --dry-run
+
+# Import it (opens a browser to sign in the first time)
+uv run cellml-discussion-migrate api-probe --client-secrets ..\migration-state\oauth-client.json
+```
+
+The probe uses `--to` / `$CELLML_GROUP` and `--sender` / `$CELLML_SMTP_USER`
+like the other commands. You can set `$CELLML_OAUTH_CLIENT` instead of passing
+`--client-secrets`. After you sign in, the token is cached in
+`~/.cellml-discussion-migration/token.json` (change this with `--token` or
+`$CELLML_OAUTH_TOKEN`). Sign in as the group's owner.
+
+The probe message has an old `Date` header (12 March 2007; change it with
+`--date`). If the import succeeds, check the date that Google Groups shows
+for the message:
+
+- **12 March 2007** means imported messages keep their original dates.
+- **The time you ran the probe** means they don't.
+
+The tool explains the result for you:
+
+- **SUCCESS**: the API works for this group.
+- **REFUSED (HTTP 401/403)**: the API won't import into this group. This is
+  expected if it supports only Workspace groups.
+- **API NOT ENABLED**: finish step 2 of the setup, then try again.
+
 ## The send ledger
 
 The ledger (`--state`) is a JSON Lines file with one line per posted message:
@@ -246,6 +305,7 @@ The code is in `src/cellml_discussion_migration/`:
 - `transform.py`: builds the email posted for each archived message
 - `ledger.py`: the resumable send record
 - `sender.py`: the SMTP connection
+- `api.py`: the Groups Migration API client used by `api-probe`
 - `cli.py`: the command line interface
 
 The tests use small, made-up messages in `tests/conftest.py`. Do not add real

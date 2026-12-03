@@ -261,6 +261,41 @@ def cmd_send(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_api_probe(args: argparse.Namespace) -> int:
+    from . import api
+
+    if not args.sender:
+        sys.exit("--sender (or $CELLML_SMTP_USER) is required: use the Google account you sign in with")
+    message = api.build_probe_message(args.sender, args.to, date=args.date)
+    raw = message.as_bytes()
+    print(f"Probe message for {args.to}:\n")
+    print(raw.decode("utf-8"))
+    if args.dry_run:
+        return 0
+
+    if args.client_secrets is None:
+        sys.exit("--client-secrets (or $CELLML_OAUTH_CLIENT) is required")
+    for path, what in ((args.client_secrets, "OAuth client file"), (args.token, "OAuth token cache")):
+        ensure_outside_repo(path, what)
+    if not args.client_secrets.exists():
+        sys.exit(f"OAuth client file not found: {args.client_secrets}")
+    if not args.yes:
+        answer = input(f"Import this message into {args.to} with the Groups Migration API? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Cancelled.")
+            return 1
+
+    from google.auth.transport.requests import AuthorizedSession
+
+    credentials = api.load_credentials(args.client_secrets, args.token)
+    result = api.insert_message(AuthorizedSession(credentials), args.to, raw)
+    print(f"HTTP {result.http_status}")
+    print(result.body.strip())
+    print()
+    print(api.explain(result))
+    return 0 if result.ok else 1
+
+
 # --------------------------------------------------------------------------
 
 
@@ -311,6 +346,33 @@ def build_parser() -> argparse.ArgumentParser:
     send.add_argument("--yes", "-y", action="store_true", help="do not ask for confirmation")
     send.add_argument("--force", action="store_true", help="allow --state inside the repository")
     send.set_defaults(func=cmd_send)
+
+    probe = sub.add_parser(
+        "api-probe",
+        help="test whether the Groups Migration API can import into the group",
+        description="Import one clearly labelled test message into the group with the "
+        "Google Groups Migration API, and report what the API says.",
+    )
+    probe.add_argument("--to", default=_env("CELLML_GROUP"), required=_env("CELLML_GROUP") is None,
+                       help="Google Group address (default: $CELLML_GROUP)")
+    probe.add_argument("--sender", default=_env("CELLML_SMTP_USER"),
+                       help="From address of the probe message (default: $CELLML_SMTP_USER)")
+    client_default = _env("CELLML_OAUTH_CLIENT")
+    probe.add_argument("--client-secrets", type=Path, default=client_default,
+                       help="OAuth 'Desktop app' client JSON from Google Cloud, kept outside "
+                       "the repo (default: $CELLML_OAUTH_CLIENT)")
+    token_default = _env("CELLML_OAUTH_TOKEN")
+    probe.add_argument("--token", type=Path,
+                       default=Path(token_default) if token_default else Path.home() / ".cellml-discussion-migration" / "token.json",
+                       help="where to cache the OAuth token (default: $CELLML_OAUTH_TOKEN or "
+                       "~/.cellml-discussion-migration/token.json)")
+    from .api import PROBE_DATE
+    probe.add_argument("--date", default=PROBE_DATE,
+                       help="Date header for the probe message, to see whether Groups shows it "
+                       "(default: '%(default)s')")
+    probe.add_argument("--dry-run", action="store_true", help="print the probe message only")
+    probe.add_argument("--yes", "-y", action="store_true", help="do not ask for confirmation")
+    probe.set_defaults(func=cmd_api_probe)
     return parser
 
 
