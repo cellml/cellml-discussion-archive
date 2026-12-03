@@ -1,0 +1,24 @@
+[project]
+name = "cellml-discussion-migration"
+version = "0.1.0"
+description = "Migrate the cellml-discussion mailing list archive into a Google Group"
+readme = "README.md"
+authors = [
+    { name = "David Nickerson", email = "david.nickerson@gmail.com" }
+]
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+cellml-discussion-migrate = "cellml_discussion_migration.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.10.3,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

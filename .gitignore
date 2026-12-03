@@ -1,0 +1,28 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# ---------------------------------------------------------------------------
+# Mailing list data must NEVER be committed. The archive, exported .eml files
+# and the send ledger all live outside this repository; these patterns are a
+# safety net in case any of them end up inside the working tree.
+# ---------------------------------------------------------------------------
+*archive*/
+*archives*/
+*.eml
+*.mbox
+migration-state/
+state/
+export/
+out/
+
+# Credentials
+.env
+*.env
