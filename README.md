@@ -13,15 +13,19 @@ sending limit is reached) without posting anything twice.
 ## How the migration works, and its limitations
 
 Google's [Groups Migration API](https://developers.google.com/workspace/admin/groups-migration)
-imports messages straight into a group's archive. Its setup instructions
-assume a Google Workspace domain administered through the Admin console. The
-documentation does not say whether consumer groups (`@googlegroups.com`
-groups created at groups.google.com) are supported, although its examples use
-`@googlegroups.com` addresses. Use the [`api-probe` command](#testing-the-groups-migration-api)
-to find out for a particular group.
+imports messages straight into a group's archive, but it **does not work with
+consumer groups** (`@googlegroups.com` groups created at groups.google.com).
+Its documentation doesn't say so, and its examples even use
+`@googlegroups.com` addresses. In practice, though, the API looks the group up
+in the caller's Google Workspace directory. When the
+[`api-probe` command](#testing-the-groups-migration-api) was run as the owner
+of a consumer group, from a personal Google account, the API returned
+`404 Not Found`, with the reasons "User does not belong to any customer" and
+"Unable to lookup group". (In Google's terms, a "customer" is a Workspace
+organisation.)
 
-Until that is confirmed, the tool posts messages to the group by email (SMTP),
-which works for any group. As a result:
+The tool therefore posts messages to the group by email (SMTP), which works
+for any group. As a result:
 
 - **Every message is posted from one account** (yours). The original author is
   shown in the sender's display name, for example
@@ -228,6 +232,10 @@ Each posted message also has the headers `X-Original-Message-ID`,
 traced back to the archive.
 
 ## Testing the Groups Migration API
+
+For consumer `@googlegroups.com` groups the probe fails with "User does not
+belong to any customer", as described [above](#how-the-migration-works-and-its-limitations).
+It is still useful if the group is moved to a Google Workspace domain.
 
 `api-probe` imports one clearly labelled test message into the group using
 the Groups Migration API, then reports Google's response. If the import

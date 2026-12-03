@@ -117,6 +117,13 @@ def explain(result: InsertResult) -> str:
             "API NOT ENABLED: enable the Groups Migration API in the Google Cloud project\n"
             "that owns the OAuth client, wait a few minutes, and try again."
         )
+    if "does not belong to any customer" in result.body:
+        return (
+            "NOT SUPPORTED: Google says the signed-in account does not belong to any customer,\n"
+            "i.e. it is not part of a Google Workspace organisation. The Groups Migration API\n"
+            "looks groups up in the caller's Workspace directory, so it cannot import into\n"
+            "consumer @googlegroups.com groups. Use the email (send) route instead."
+        )
     if result.http_status in (401, 403):
         return (
             f"REFUSED (HTTP {result.http_status}): the API would not let this account import into\n"

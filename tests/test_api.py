@@ -57,6 +57,13 @@ def test_insert_success():
         (401, "not json", "REFUSED"),
         (403, '{"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}}', "API NOT ENABLED"),
         (404, "{}", "NOT FOUND"),
+        (
+            404,
+            '{"error": {"code": 404, "errors": [{"reason": "notFound"}, '
+            '{"message": "User does not belong to any customer", "reason": "invalid"}, '
+            '{"message": "Unable to lookup group", "reason": "notFound"}]}}',
+            "NOT SUPPORTED",
+        ),
         (400, '{"responseCode": "INVALID_MESSAGE"}', "INVALID"),
     ],
 )
