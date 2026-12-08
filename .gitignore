@@ -10,8 +10,8 @@ wheels/
 .venv
 
 # ---------------------------------------------------------------------------
-# Mailing list data must NEVER be committed. The archive, exported .eml files
-# and the send ledger all live outside this repository; these patterns are a
+# Mailing list data must NEVER be committed. The archive and the site data
+# generated from it live outside this repository; these patterns are a
 # safety net in case any of them end up inside the working tree.
 # ---------------------------------------------------------------------------
 *archive*/
@@ -26,9 +26,6 @@ out/
 # Credentials
 .env
 *.env
-client_secret*.json
-oauth-client*.json
-token.json
 
 # Web app build output and dependencies
 node_modules/

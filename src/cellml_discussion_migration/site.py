@@ -25,10 +25,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .archive import Archive, ArchivedMessage, obfuscate
-from .transform import author_display
 
 FORMAT_VERSION = 1
 LIST_NAME = "cellml-discussion"
+#: How author addresses are shown: ``user at example.org``, as sent, or not at all.
+ADDRESS_STYLES = ("obfuscated", "full", "none")
 
 EMAIL_RE = re.compile(r"(?<![\w.+-])([\w.+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 FOOTER_RE = re.compile(
@@ -121,6 +122,16 @@ def body_text(message: ArchivedMessage) -> str:
 
 def obfuscate_text(text: str) -> str:
     return EMAIL_RE.sub(lambda m: f"{m[1]} at {m[2]}", text)
+
+
+def author_display(message: ArchivedMessage, address_style: str) -> str:
+    """The original author, with their address shown as ``address_style`` says."""
+    name = message.from_name
+    address = message.from_address
+    if address_style == "none" or not address:
+        return name or "(unknown sender)"
+    shown = obfuscate(address) if address_style == "obfuscated" else address
+    return f"{name} <{shown}>" if name else shown
 
 
 def _safe_filename(name: str, fallback: str) -> str:

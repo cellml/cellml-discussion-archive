@@ -6,6 +6,7 @@ import pytest
 from cellml_discussion_migration import cli
 from cellml_discussion_migration.archive import load_archive
 from cellml_discussion_migration.site import (
+    author_display,
     clean_subject,
     export_site,
     html_to_text,
@@ -121,6 +122,18 @@ def test_zip(site_archive, tmp_path):
 def test_site_command_refuses_repo_output(archive_dir):
     with pytest.raises(SystemExit):
         cli.main(["site", "--archive", str(archive_dir), "--out", str(cli.PROJECT_ROOT / "site")])
+
+
+@pytest.mark.parametrize(
+    "style, expected",
+    [
+        ("obfuscated", "Bob Example <bob at example.net>"),
+        ("full", "Bob Example <bob@example.net>"),
+        ("none", "Bob Example"),
+    ],
+)
+def test_author_display(archive_dir, style, expected):
+    assert author_display(load_archive(archive_dir).by_key("cellml-discussion_2007-03/2"), style) == expected
 
 
 def test_helpers():

@@ -1,4 +1,4 @@
-"""Migrate the cellml-discussion mailing list archive into a Google Group."""
+"""Export the cellml-discussion mailing list archive as a static web archive."""
 
 from importlib.metadata import PackageNotFoundError, version
 
