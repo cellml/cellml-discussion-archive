@@ -53,6 +53,9 @@ function search() {
     <div class="wrap muted">
       Archive of the cellml-discussion mailing list<template v-if="index">
         · {{ index.count.toLocaleString() }} messages · generated {{ formatDate(index.generated) }}</template>
+      · Anonymous page-view counts are collected with
+      <a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a>
+      (no cookies or personal data).
     </div>
   </footer>
 </template>

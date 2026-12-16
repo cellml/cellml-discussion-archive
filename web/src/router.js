@@ -7,7 +7,7 @@ import { loadIndex } from './data.js'
 
 // Hash history keeps every URL on index.html, so the site works from any
 // static host or sub-path (such as a GitHub Pages project site) unchanged.
-export default createRouter({
+const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', name: 'home', component: HomeView },
@@ -32,3 +32,24 @@ export default createRouter({
     return saved || { top: 0 }
   },
 })
+
+// Count a page view in GoatCounter on every navigation, including the first.
+// The tracker ignores the #fragment that hash routing uses, so the route is
+// sent as the path. The query string is left out, so search terms and the
+// ?m= message highlight are not recorded. GoatCounter skips localhost itself.
+const COUNT_RETRIES = 20
+function countView(path, attempt = 0) {
+  const gc = window.goatcounter
+  if (gc && gc.count) {
+    gc.count({ path: '/#' + path, title: document.title })
+  } else if (attempt < COUNT_RETRIES) {
+    // count.js loads async and may not be ready for the first route yet.
+    setTimeout(() => countView(path, attempt + 1), 250)
+  }
+}
+
+router.afterEach((to, from, failure) => {
+  if (!failure) countView(to.path)
+})
+
+export default router
