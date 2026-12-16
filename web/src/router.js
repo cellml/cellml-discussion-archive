@@ -35,21 +35,36 @@ const router = createRouter({
 
 // Count a page view in GoatCounter on every navigation, including the first.
 // The tracker ignores the #fragment that hash routing uses, so the route is
-// sent as the path. The query string is left out, so search terms and the
-// ?m= message highlight are not recorded. GoatCounter skips localhost itself.
+// sent as the path. The query string is left out of page views, so every
+// search counts as a view of /#/search. GoatCounter skips localhost itself.
 const COUNT_RETRIES = 20
-function countView(path, attempt = 0) {
+function sendCount(data, attempt = 0) {
   const gc = window.goatcounter
   if (gc && gc.count) {
-    gc.count({ path: '/#' + path, title: document.title })
+    gc.count(data)
   } else if (attempt < COUNT_RETRIES) {
     // count.js loads async and may not be ready for the first route yet.
-    setTimeout(() => countView(path, attempt + 1), 250)
+    setTimeout(() => sendCount(data, attempt + 1), 250)
   }
 }
 
+// Search terms are recorded separately as GoatCounter events, normalised so
+// the same search typed differently is counted together.
+const MAX_TERM_LENGTH = 100
+function searchTerm(route) {
+  if (route.name !== 'search' || typeof route.query.q !== 'string') return ''
+  return route.query.q.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, MAX_TERM_LENGTH)
+}
+
 router.afterEach((to, from, failure) => {
-  if (!failure) countView(to.path)
+  if (failure) return
+  sendCount({ path: '/#' + to.path, title: document.title })
+  // Count a search only when the terms change, not when the full-text
+  // option is toggled on the same search.
+  const term = searchTerm(to)
+  if (term && term !== searchTerm(from)) {
+    sendCount({ path: 'search: ' + term, title: 'Search: ' + term, event: true })
+  }
 })
 
 export default router
