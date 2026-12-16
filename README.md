@@ -186,6 +186,35 @@ The workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the
 Python tests, and the web app's tests and build, on every push and pull
 request.
 
+### Usage statistics
+
+The published site counts its usage with
+[GoatCounter](https://www.goatcounter.com/). It uses no cookies and collects
+no personal data, so it needs no consent banner. The site's footer tells
+visitors about it. Sign in to the dashboard at
+<https://cellml-discussion.goatcounter.com> to see the statistics.
+
+- **Page views:** the app uses hash routing (`#/thread/<id>`), which
+  GoatCounter ignores, so the router in
+  [`web/src/router.js`](web/src/router.js) sends each page view itself, for
+  example as `/#/thread/<id>`. Query strings are left out, so every search
+  counts as a view of `/#/search`.
+- **Search terms:** each new search is recorded as an *event* named
+  `search: <terms>`. The terms are lowercased, repeated spaces are reduced
+  to one, and the result is cut to 100 characters, so the same search is
+  counted together. Turning full-text search on or off for the same terms
+  doesn't count it again.
+- **Not counted:** visits from `localhost` (`npm run dev`, or a local
+  `http.server`) are ignored by GoatCounter, so local testing doesn't
+  affect the numbers. Visitors with ad-blockers are often not counted
+  either, so the figures are a lower bound.
+
+The GoatCounter script is loaded in [`web/index.html`](web/index.html). To
+use a different GoatCounter site, change the code in its
+`data-goatcounter` URL. To turn the statistics off, remove that script tag
+and the footer note in [`web/src/App.vue`](web/src/App.vue). The router
+then sends nothing, because it only counts once the script is loaded.
+
 ## Development
 
 ```powershell
